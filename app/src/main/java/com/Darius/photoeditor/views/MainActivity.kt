@@ -129,9 +129,9 @@ fun PhotoEditorApp() {
             Column {
                 // Slider
                 when (state.currentOperationType) {
-                    OperationType.SHARPNESS -> {
+                    OperationType.SHARPNESS, OperationType.BLUR -> {
                         OperationSlider(
-                            operationType = OperationType.SHARPNESS,
+                            operationType = if (state.currentOperationType == OperationType.SHARPNESS) OperationType.SHARPNESS else OperationType.BLUR,
                             lowerBound = 0,
                             upperBound = 100,
                             sliderValue = state.sliderValue,

@@ -129,8 +129,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 currentBitmap = result,
                 buttonState = mapOf(
                     ButtonType.CANCEL to true,
-                    ButtonType.UNDO to editorHistory.canUndo(),
-                    ButtonType.REDO to editorHistory.canRedo(),
+                    ButtonType.UNDO to (editorHistory.canUndo() && _state.value.currentOperationType == null),
+                    ButtonType.REDO to (editorHistory.canRedo() && _state.value.currentOperationType == null),
                     ButtonType.SAVE to (editorHistory.current()?.isNotEmpty() == true)
                 )
             )
