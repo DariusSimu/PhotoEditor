@@ -1,8 +1,10 @@
-package com.Darius.photoeditor
+package com.Darius.photoeditor.models
 
 import android.graphics.Bitmap
+import com.Darius.photoeditor.models.operations.OperationType
+import com.Darius.photoeditor.utils.AppLogger
 
-class EditorState {
+class EditorHistory {
     private val history = ArrayDeque<Map<OperationType, Float>>()
     private var currentIndex = -1
     var originalBitmap: Bitmap? = null
@@ -37,16 +39,16 @@ class EditorState {
     }
 
     fun undo(): Map<OperationType, Float>? {
-        AppLogger.d("EditorState Undo")
         if (currentIndex <= 0) return null
         currentIndex--
+        AppLogger.d("EditorState Undo | Current Index: $currentIndex")
         return history[currentIndex]
     }
 
     fun redo(): Map<OperationType, Float>? {
-        AppLogger.d("EditorState Redo")
         if (currentIndex >= history.size - 1) return null
         currentIndex++
+        AppLogger.d("EditorState Redo | Current Index: $currentIndex")
         return history[currentIndex]
     }
 

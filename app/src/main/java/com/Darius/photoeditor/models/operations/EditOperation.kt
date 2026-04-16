@@ -1,4 +1,4 @@
-package com.Darius.photoeditor
+package com.Darius.photoeditor.models.operations
 
 import android.graphics.Bitmap
 

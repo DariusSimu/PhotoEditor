@@ -1,4 +1,4 @@
-package com.Darius.photoeditor
+package com.Darius.photoeditor.utils
 
 import android.util.Log
 

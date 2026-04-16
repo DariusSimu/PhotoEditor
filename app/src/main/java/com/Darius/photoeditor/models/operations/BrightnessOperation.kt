@@ -1,6 +1,7 @@
-package com.Darius.photoeditor
+package com.Darius.photoeditor.models.operations
 
 import android.graphics.Bitmap
+import com.Darius.photoeditor.utils.AppLogger
 import org.opencv.android.Utils
 import org.opencv.core.Core
 import org.opencv.core.Mat
@@ -26,7 +27,6 @@ class BrightnessOperation(private val value: Double) : EditOperation {
         src.release()
         result.release()
 
-        AppLogger.d("BrightnessOperation applied with value: $value")
         return resultBitamp
     }
 }
