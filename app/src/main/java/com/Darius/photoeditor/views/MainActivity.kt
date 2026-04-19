@@ -9,6 +9,7 @@ import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -17,10 +18,16 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -43,6 +50,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
@@ -67,6 +75,7 @@ class MainActivity : ComponentActivity() {
         else {
             AppLogger.i("OpenCV initialization succeeded.")
         }
+        enableEdgeToEdge()
         setContent {
                 PhotoEditorApp()
             }
@@ -78,6 +87,9 @@ class MainActivity : ComponentActivity() {
 fun PhotoEditorApp() {
     val viewModel: EditorViewModel = viewModel()
     val state by viewModel.state.collectAsState()
+
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
 
     // Image
     val launcher = rememberLauncherForActivityResult(
@@ -126,12 +138,17 @@ fun PhotoEditorApp() {
             )
         },
         bottomBar = {
-            Column {
+            val screenWidthDp = LocalConfiguration.current.screenWidthDp.dp
+            val buttonSizeDp = 48.dp
+            val horizontalPadding = (screenWidthDp - buttonSizeDp) / 2
+            Column (
+                modifier = Modifier.navigationBarsPadding()
+            ){
                 // Slider
                 when (state.currentOperationType) {
                     OperationType.SHARPNESS, OperationType.BLUR -> {
                         OperationSlider(
-                            operationType = if (state.currentOperationType == OperationType.SHARPNESS) OperationType.SHARPNESS else OperationType.BLUR,
+                            operationType = state.currentOperationType!!,
                             lowerBound = 0,
                             upperBound = 100,
                             sliderValue = state.sliderValue,
@@ -150,16 +167,24 @@ fun PhotoEditorApp() {
                 }
 
                 // Buttons row
-                Row(
+                LazyRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly
+                    contentPadding = PaddingValues(horizontal = horizontalPadding),
+                    state = listState
                 ) {
-                    for (operationType in OperationType.entries) {
+                    items(OperationType.entries) { operationType ->
                         OperationButton(
                             operationType = operationType,
                             icon = operationType.displayIcon,
                             enabled = state.currentBitmap != null,
-                            onClick = { viewModel.chooseOperation(operationType) }
+                            isActive = operationType == state.currentOperationType,
+                            onClick = {
+                                viewModel.chooseOperation(operationType)
+                                scope.launch {
+                                    val itemWidth =
+                                    listState.animateScrollToItem(operationType.ordinal)
+                                }
+                            }
                         )
                     }
                 }
@@ -238,11 +263,15 @@ fun OperationSlider(operationType: OperationType, upperBound: Int = 100, lowerBo
 }
 
 @Composable
-fun OperationButton(operationType: OperationType, icon: ImageVector, enabled: Boolean, onClick: () -> Unit) {
+fun OperationButton(operationType: OperationType, icon: ImageVector, enabled: Boolean, isActive: Boolean = false, onClick: () -> Unit) {
     IconButton(
         onClick = onClick,
         enabled = enabled
     ) {
-        Icon(icon, contentDescription = operationType.displayName)
+        Icon(
+            icon,
+            contentDescription = operationType.displayName,
+            modifier = Modifier.size(if (isActive) 36.dp else 24.dp)
+        )
     }
 }
