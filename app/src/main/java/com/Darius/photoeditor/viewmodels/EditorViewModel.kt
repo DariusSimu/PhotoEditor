@@ -11,6 +11,7 @@ import com.Darius.photoeditor.models.ButtonType
 import com.Darius.photoeditor.models.EditorHistory
 import com.Darius.photoeditor.models.EditorState
 import com.Darius.photoeditor.models.ImageProcessor.applyAdjustments
+import com.Darius.photoeditor.models.TabType
 import com.Darius.photoeditor.models.operations.OperationType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +24,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     private val initialState = EditorState(
         currentBitmap = null,
         currentOperationType = null,
+        activeTab = null,
         sliderValue = 0f,
         buttonState = emptyMap()
     )
@@ -74,6 +76,23 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         if (editorHistory.canRedo()) {
             render(editorHistory.redo() ?: return)
             currentAdjustments = editorHistory.current()?.toMutableMap() ?: mutableMapOf()
+        }
+    }
+
+    fun selectTab(tabType: TabType) {
+        when (_state.value.activeTab) {
+            TabType.EDITS -> {
+                _state.value.currentOperationType?.let {
+                    commitCurrentOperation(it)
+                }
+            }
+            TabType.CROP -> { }
+            TabType.FILTERS -> { }
+            null -> {}
+        }
+        when (_state.value.activeTab) {
+            tabType -> _state.value = _state.value.copy(activeTab = null)
+            else -> _state.value = _state.value.copy(activeTab = tabType)
         }
     }
 
