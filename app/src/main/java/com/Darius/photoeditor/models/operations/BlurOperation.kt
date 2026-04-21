@@ -9,7 +9,7 @@ import org.opencv.imgproc.Imgproc
 
 class BlurOperation(private val value: Double) : EditOperation {
     override fun apply(bitmap: Bitmap): Bitmap {
-        AppLogger.d("BlurOperation: input bitmap hashCode=${bitmap.hashCode()}, value=$value")
+        //AppLogger.d("BlurOperation: input bitmap hashCode=${bitmap.hashCode()}, value=$value")
         val src = Mat()
         Utils.bitmapToMat(bitmap, src)
 

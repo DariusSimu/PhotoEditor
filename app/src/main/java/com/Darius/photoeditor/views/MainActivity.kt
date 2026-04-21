@@ -1,5 +1,6 @@
 package com.Darius.photoeditor.views
 
+import android.Manifest
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
@@ -42,6 +43,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Filter
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -51,6 +53,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -72,6 +75,7 @@ import com.Darius.photoeditor.models.ButtonType
 import com.Darius.photoeditor.utils.AppLogger
 import com.Darius.photoeditor.models.EditorHistory
 import com.Darius.photoeditor.models.ImageProcessor
+import com.Darius.photoeditor.models.PresetType
 import com.Darius.photoeditor.models.TabType
 import com.Darius.photoeditor.models.operations.OperationType
 import com.Darius.photoeditor.viewmodels.EditorViewModel
@@ -102,16 +106,47 @@ fun PhotoEditorApp() {
     val viewModel: EditorViewModel = viewModel()
     val state by viewModel.state.collectAsState()
 
-    val listState = rememberLazyListState()
+    val listStateEdits = rememberLazyListState()
+    val listStatePresets = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
-    // Image
+    var showCancelDialog by remember { mutableStateOf(false) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            viewModel.saveImage()
+        }
+    }
+
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         uri?.let {
             viewModel.loadImage(it)
         }
+    }
+
+    if (showCancelDialog) {
+        AlertDialog(
+            onDismissRequest = { showCancelDialog = false },
+            title = { Text("Discard changes?") },
+            text = { Text("All edits will be lost.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showCancelDialog = false
+                    viewModel.cancel()
+                }) {
+                    Text("Discard")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCancelDialog = false }) {
+                    Text("Keep editing")
+                }
+            }
+        )
     }
 
     Scaffold(
@@ -121,7 +156,7 @@ fun PhotoEditorApp() {
                 actions = {
                     // Cancel Button
                     IconButton(
-                        onClick = { viewModel.cancel() },
+                        onClick = { showCancelDialog = true },
                         enabled = state.buttonState[ButtonType.CANCEL] == true
                     ) {
                         Icon(Icons.Default.Close, contentDescription = "Cancel")
@@ -143,7 +178,11 @@ fun PhotoEditorApp() {
                     // Save Button
                     IconButton(
                         onClick = {
-                            // TODO: save image to gallery
+                            if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
+                                permissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                            } else {
+                                viewModel.saveImage()
+                            }
                         }, enabled = state.buttonState[ButtonType.SAVE] == true
                     ) {
                         Icon(Icons.Default.Check, contentDescription = "Save")
@@ -180,6 +219,7 @@ fun PhotoEditorApp() {
                     }
                 }
 
+                // Tab titles
                 if (state.activeTab != null && state.currentOperationType == null) {
                     Text(
                         text = state.activeTab!!.displayName,
@@ -192,12 +232,36 @@ fun PhotoEditorApp() {
                     )
                 }
 
+                // Presets buttons
+                if (state.activeTab == TabType.PRESETS) {
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = horizontalPadding),
+                        state = listStatePresets
+                    ) {
+                        items(PresetType.entries) { presetType ->
+                            PresetButton(
+                                presetType = presetType,
+                                icon = presetType.displayIcon,
+                                enabled = state.currentBitmap != null,
+                                isActive = presetType == state.currentPresetType,
+                                onClick = {
+                                    viewModel.applyPreset(presetType)
+                                    scope.launch {
+                                        listStatePresets.animateScrollToItem(presetType.ordinal)
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+
                 // Operations buttons
                 if (state.activeTab == TabType.EDITS) {
                     LazyRow(
                         modifier = Modifier.fillMaxWidth(),
                         contentPadding = PaddingValues(horizontal = horizontalPadding),
-                        state = listState
+                        state = listStateEdits
                     ) {
                         items(OperationType.entries) { operationType ->
                             OperationButton(
@@ -208,7 +272,7 @@ fun PhotoEditorApp() {
                                 onClick = {
                                     viewModel.chooseOperation(operationType)
                                     scope.launch {
-                                        listState.animateScrollToItem(operationType.ordinal)
+                                        listStateEdits.animateScrollToItem(operationType.ordinal)
                                     }
                                 }
                             )
@@ -317,6 +381,27 @@ fun OperationSlider(operationType: OperationType, upperBound: Int = 100, lowerBo
                 onValueChange = { onValueChange(it) },
                 valueRange = lowerBound.toFloat()..upperBound.toFloat(),
                 modifier = Modifier.height(24.dp)
+            )
+        }
+    }
+}
+
+@Composable
+fun PresetButton(presetType: PresetType, icon: ImageVector, enabled: Boolean, isActive: Boolean = false, onClick: () -> Unit) {
+    IconButton(
+        onClick = onClick,
+        enabled = enabled
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(40.dp)
+        ) {
+            Icon(
+                icon,
+                contentDescription = presetType.displayName,
+                modifier = Modifier.size(if (isActive) 36.dp else 24.dp),
+                tint = if (isActive) MaterialTheme.colorScheme.primary else LocalContentColor.current
             )
         }
     }

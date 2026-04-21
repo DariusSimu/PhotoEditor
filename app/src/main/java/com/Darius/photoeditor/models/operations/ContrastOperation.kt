@@ -7,7 +7,7 @@ import org.opencv.core.Mat
 
 class ContrastOperation(private val value: Double) : EditOperation {
     override fun apply(bitmap: Bitmap): Bitmap {
-        AppLogger.d("ContrastOperation: input bitmap hashCode=${bitmap.hashCode()}, value=$value")
+        //AppLogger.d("ContrastOperation: input bitmap hashCode=${bitmap.hashCode()}, value=$value")
         val src = Mat()
         Utils.bitmapToMat(bitmap, src)
 

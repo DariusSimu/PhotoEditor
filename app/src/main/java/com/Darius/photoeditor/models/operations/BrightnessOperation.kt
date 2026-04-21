@@ -9,7 +9,7 @@ import org.opencv.core.Scalar
 
 class BrightnessOperation(private val value: Double) : EditOperation {
     override fun apply(bitmap: Bitmap): Bitmap {
-        AppLogger.d("BrightnessOperation: input bitmap hashCode=${bitmap.hashCode()}, value=$value")
+        //AppLogger.d("BrightnessOperation: input bitmap hashCode=${bitmap.hashCode()}, value=$value")
         val src = Mat()
         Utils.bitmapToMat(bitmap, src)
 

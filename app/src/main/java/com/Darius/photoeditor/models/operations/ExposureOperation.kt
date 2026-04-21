@@ -7,7 +7,7 @@ import org.opencv.core.Mat
 
 class ExposureOperation(private val value: Double) : EditOperation {
     override fun apply(bitmap: Bitmap): Bitmap {
-        AppLogger.d("ExposureOperation: input bitmap hashCode=${bitmap.hashCode()}, value=$value")
+        //AppLogger.d("ExposureOperation: input bitmap hashCode=${bitmap.hashCode()}, value=$value")
         val src = Mat()
         Utils.bitmapToMat(bitmap, src)
 

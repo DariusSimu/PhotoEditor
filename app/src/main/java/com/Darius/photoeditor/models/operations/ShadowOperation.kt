@@ -11,7 +11,7 @@ import kotlin.math.abs
 
 class ShadowOperation(private val value: Double) : EditOperation {
     override fun apply(bitmap: Bitmap): Bitmap {
-        AppLogger.d("SaturationOperation: input bitmap hashCode=${bitmap.hashCode()}, value=$value")
+        //AppLogger.d("SaturationOperation: input bitmap hashCode=${bitmap.hashCode()}, value=$value")
         val src = Mat()
         Utils.bitmapToMat(bitmap, src)
 

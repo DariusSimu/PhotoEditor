@@ -12,7 +12,7 @@ import kotlin.math.acos
 
 class TintOperation(private val value: Double) : EditOperation {
     override fun apply(bitmap: Bitmap): Bitmap {
-        AppLogger.d("TintOperation: input bitmap hashCode=${bitmap.hashCode()}, value=$value")
+        //AppLogger.d("TintOperation: input bitmap hashCode=${bitmap.hashCode()}, value=$value")
         val src = Mat()
         Utils.bitmapToMat(bitmap, src)
 

@@ -11,7 +11,7 @@ import kotlin.math.abs
 
 class TemperatureOperation(private val value: Double) : EditOperation {
     override fun apply(bitmap: Bitmap): Bitmap {
-        AppLogger.d("TemperatureOperation: input bitmap hashCode=${bitmap.hashCode()}, value=$value")
+        //AppLogger.d("TemperatureOperation: input bitmap hashCode=${bitmap.hashCode()}, value=$value")
         val src = Mat()
         Utils.bitmapToMat(bitmap, src)
 
