@@ -12,9 +12,12 @@ import android.provider.MediaStore
 import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.Darius.photoeditor.models.AspectRatio
 import com.Darius.photoeditor.models.ButtonType
+import com.Darius.photoeditor.models.CropState
 import com.Darius.photoeditor.models.EditorHistory
 import com.Darius.photoeditor.models.EditorState
+import com.Darius.photoeditor.models.ImageBounds
 import com.Darius.photoeditor.models.ImageProcessor.applyAdjustments
 import com.Darius.photoeditor.models.PresetType
 import com.Darius.photoeditor.models.TabType
@@ -30,6 +33,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.time.temporal.TemporalAdjuster
+import kotlin.math.abs
+import kotlin.math.min
 
 class EditorViewModel(application: Application) : AndroidViewModel(application) {
     private val initialState = EditorState(
@@ -38,13 +43,16 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         currentPresetType = null,
         activeTab = null,
         sliderValue = 0f,
-        buttonState = emptyMap()
+        buttonState = emptyMap(),
+        displayBitmap = null
     )
     private val _state = MutableStateFlow(initialState)
     val state: StateFlow<EditorState> = _state.asStateFlow()
     private val editorHistory = EditorHistory()
     private var currentAdjustments = mutableMapOf<OperationType, Float>()
     private val manualAdjustments = mutableSetOf<OperationType>()
+    private val _cropState = MutableStateFlow<CropState?>(null)
+    val cropState: StateFlow<CropState?> = _cropState.asStateFlow()
 
 
 
@@ -63,6 +71,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             manualAdjustments.clear()
             _state.value = _state.value.copy(
                 currentBitmap = bitmap,
+                displayBitmap = bitmap,
                 buttonState = mapOf(
                     ButtonType.CANCEL to true,
                     ButtonType.UNDO to false,
@@ -70,6 +79,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                     ButtonType.SAVE to false
                 )
             )
+            _cropState.value = null
         }
     }
 
@@ -78,6 +88,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         currentAdjustments = mutableMapOf()
         manualAdjustments.clear()
         _state.value = initialState
+        _cropState.value = null
     }
 
     fun undo() {
@@ -95,7 +106,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun saveImage() {
-        val bitmap = _state.value.currentBitmap ?: return
+        val bitmap = _cropState.value?.let { crop ->
+            cropBitmap(_state.value.currentBitmap ?: return, crop)
+        } ?: _state.value.currentBitmap ?: return
+
         viewModelScope.launch(Dispatchers.IO) {
             val filename = "PhotoEditor_${System.currentTimeMillis()}.jpg"
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -129,21 +143,39 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
     }
-
     fun selectTab(tabType: TabType) {
         when (_state.value.activeTab) {
             TabType.EDITS -> {
                 _state.value.currentOperationType?.let {
                     commitCurrentOperation(it)
                 }
+                _state.value = _state.value.copy(
+                    activeTab = if (_state.value.activeTab == tabType) null else tabType
+                )
             }
-            TabType.CROP -> { }
-            TabType.PRESETS -> { }
-            null -> {}
-        }
-        when (_state.value.activeTab) {
-            tabType -> _state.value = _state.value.copy(activeTab = null)
-            else -> _state.value = _state.value.copy(activeTab = tabType)
+            TabType.CROP -> {
+                val current = _state.value.currentBitmap ?: return
+                val newActiveTab = if (_state.value.activeTab == tabType) null else tabType
+                _cropState.value?.let { crop ->
+                    viewModelScope.launch(Dispatchers.Default) {
+                        val display = cropBitmap(current, crop)
+                        _state.value = _state.value.copy(
+                            displayBitmap = display,
+                            activeTab = newActiveTab
+                        )
+                    }
+                } ?: run {
+                    _state.value = _state.value.copy(activeTab = newActiveTab)
+                }
+            }
+            TabType.PRESETS -> {
+                _state.value = _state.value.copy(
+                    activeTab = if (_state.value.activeTab == tabType) null else tabType
+                )
+            }
+            null -> {
+                _state.value = _state.value.copy(activeTab = tabType)
+            }
         }
     }
 
@@ -231,8 +263,12 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch(Dispatchers.Default) {
             val original = editorHistory.originalBitmap ?: return@launch
             val result = applyAdjustments(original, adjustments)
+            val displayBitmap = _cropState.value?.let { crop ->
+                cropBitmap(result, crop)
+            } ?: result
             _state.value = _state.value.copy(
                 currentBitmap = result,
+                displayBitmap = displayBitmap,
                 buttonState = mapOf(
                     ButtonType.CANCEL to true,
                     ButtonType.UNDO to (editorHistory.canUndo() && _state.value.currentOperationType == null),
@@ -243,4 +279,113 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun initCrop(composableWidth: Float, composableHeight: Float) {
+        val bitmap = _state.value.currentBitmap ?: return
+        val bitmapWidth = bitmap.width.toFloat()
+        val bitmapHeight = bitmap.height.toFloat()
+
+        val scale = min(composableWidth / bitmapWidth, composableHeight / bitmapHeight)
+
+        val displayedWidth = bitmapWidth * scale
+        val displayedHeight = bitmapHeight * scale
+
+        val horizontalOffset = (composableWidth - displayedWidth) / 2
+        val verticalOffset = (composableHeight - displayedHeight) / 2
+
+        val imageBounds = ImageBounds(
+            left = horizontalOffset,
+            top = verticalOffset,
+            right = horizontalOffset + displayedWidth,
+            bottom = verticalOffset + displayedHeight
+        )
+
+        val existing = _cropState.value
+        if (existing != null) {
+            val oldBounds = existing.imageBounds
+            val leftRatio = (existing.left - oldBounds.left) / (oldBounds.right - oldBounds.left)
+            val topRatio = (existing.top - oldBounds.top) / (oldBounds.bottom - oldBounds.top)
+            val rightRatio = (existing.right - oldBounds.left) / (oldBounds.right - oldBounds.left)
+            val bottomRatio = (existing.bottom - oldBounds.top) / (oldBounds.bottom - oldBounds.top)
+
+            _cropState.value = CropState(
+                left = imageBounds.left + leftRatio * (imageBounds.right - imageBounds.left),
+                top = imageBounds.top + topRatio * (imageBounds.bottom - imageBounds.top),
+                right = imageBounds.left + rightRatio * (imageBounds.right - imageBounds.left),
+                bottom = imageBounds.top + bottomRatio * (imageBounds.bottom - imageBounds.top),
+                aspectRatio = existing.aspectRatio,
+                imageBounds = imageBounds
+            )
+            return
+        }
+        _cropState.value = CropState(
+            left = horizontalOffset,
+            top = verticalOffset,
+            right = horizontalOffset + displayedWidth,
+            bottom = verticalOffset + displayedHeight,
+            aspectRatio = null,
+            imageBounds = imageBounds
+        )
+    }
+
+    fun updateCrop(left: Float, top: Float, right: Float, bottom: Float) {
+        val bounds = _cropState.value?.imageBounds ?: return
+        val minSize = 50f
+        _cropState.value = _cropState.value?.copy(
+            left = left.coerceIn(bounds.left, right - minSize),
+            top = top.coerceIn(bounds.top, bottom - minSize),
+            right = right.coerceIn(left + minSize, bounds.right),
+            bottom = bottom.coerceIn(top + minSize, bounds.bottom)
+        )
+    }
+
+    private fun cropBitmap(bitmap: Bitmap, cropState: CropState): Bitmap {
+        val bounds = cropState.imageBounds
+        val scaleX = bitmap.width / (bounds.right - bounds.left)
+        val scaleY = bitmap.height / (bounds.bottom - bounds.top)
+
+        val left = ((cropState.left - bounds.left) * scaleX).toInt()
+        val top = ((cropState.top - bounds.top) * scaleY).toInt()
+        val width = ((cropState.right - cropState.left) * scaleX).toInt()
+        val height = ((cropState.bottom - cropState.top) * scaleY).toInt()
+
+        return Bitmap.createBitmap(bitmap, left, top, width, height)
+    }
+
+    fun selectAspectRatio(aspectRatio: AspectRatio) {
+        val crop = _cropState.value ?: return
+        val bounds = crop.imageBounds
+
+        val currentWidth = crop.right - crop.left
+        val currentHeight = crop.bottom - crop.top
+        val centerX = (crop.left + crop.right) / 2
+        val centerY = (crop.top + crop.bottom) / 2
+
+        // calculate new dimensions maintaining ratio
+        // use min dimension as the base
+        val newWidth: Float
+        val newHeight: Float
+        if (currentWidth / currentHeight > aspectRatio.ratio) {
+            // too wide, reduce width
+            newHeight = currentHeight
+            newWidth = currentHeight * aspectRatio.ratio
+        } else {
+            // too tall, reduce height
+            newWidth = currentWidth
+            newHeight = currentWidth / aspectRatio.ratio
+        }
+
+        // center the new rectangle
+        val newLeft = centerX - newWidth / 2
+        val newTop = centerY - newHeight / 2
+        val newRight = centerX + newWidth / 2
+        val newBottom = centerY + newHeight / 2
+
+        _cropState.value = crop.copy(
+            left = newLeft.coerceIn(bounds.left, bounds.right),
+            top = newTop.coerceIn(bounds.top, bounds.bottom),
+            right = newRight.coerceIn(bounds.left, bounds.right),
+            bottom = newBottom.coerceIn(bounds.top, bounds.bottom),
+            aspectRatio = aspectRatio
+        )
+    }
 }

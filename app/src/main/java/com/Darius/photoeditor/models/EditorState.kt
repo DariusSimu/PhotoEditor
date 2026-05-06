@@ -9,5 +9,6 @@ data class EditorState(
     val currentPresetType: PresetType?,
     val activeTab: TabType?,
     val sliderValue: Float,
-    val buttonState: Map<ButtonType, Boolean>
+    val buttonState: Map<ButtonType, Boolean>,
+    val displayBitmap: Bitmap?
 )
